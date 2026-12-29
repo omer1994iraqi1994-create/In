@@ -1,0 +1,6 @@
+{
+  "name": "Recovery AI X",
+  "description": "Smart official digital account recovery platform with AI diagnostics, screenshot vision analysis, appeal drafting, phishing protection, and multi-account case tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
