@@ -21,27 +21,26 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Find Gradle Wrapper
-        id: find_gradle
+      - name: Ensure Gradle Wrapper exists
         run: |
-          GRADLEW_PATH=$(find . -maxdepth 3 -name "gradlew" | head -n 1)
-          if [ -z "$GRADLEW_PATH" ]; then
-            echo "ERROR: gradlew not found in repository!"
-            exit 1
+          if [ ! -f "./gradlew" ]; then
+            echo "gradlew missing, generating wrapper..."
+            GRADLE_VER=$(sed -n 's/.*distributionUrl=.*gradle-\([0-9.]*\)-.*/\1/p' ./gradle/wrapper/gradle-wrapper.properties | head -n 1)
+            GRADLE_VER=${GRADLE_VER:-8.7}
+            curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VER}-bin.zip" -o /tmp/gradle.zip
+            unzip -q /tmp/gradle.zip -d /tmp/gradle-dist
+            /tmp/gradle-dist/gradle-${GRADLE_VER}/bin/gradle wrapper --gradle-version "${GRADLE_VER}" --no-daemon
           fi
-          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
-          echo "project_dir=$PROJECT_DIR" >> $GITHUB_OUTPUT
-          chmod +x "$GRADLEW_PATH"
+          chmod +x ./gradlew
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Debug APK
-        working-directory: ${{ steps.find_gradle.outputs.project_dir }}
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: ${{ steps.find_gradle.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
