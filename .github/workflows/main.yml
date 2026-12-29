@@ -33,6 +33,37 @@ jobs:
           fi
           chmod +x ./gradlew
 
+      - name: Generate debug.keystore if missing
+        run: |
+          mkdir -p "$HOME/.android"
+          KS_PATH="$HOME/.android/debug.keystore"
+          if [ ! -f "$KS_PATH" ]; then
+            keytool -genkeypair \
+              -keystore "$KS_PATH" \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          # إذا كان ملف build.gradle يشير إلى debug.keystore في مسار مخصص داخل المشروع، انسخه هناك أيضاً
+          for f in app/build.gradle app/build.gradle.kts build.gradle build.gradle.kts; do
+            if [ -f "$f" ] && grep -q "debug.keystore" "$f"; then
+              CUSTOM_REL=$(grep -oE '[^"'\'']*debug\.keystore' "$f" | head -n 1)
+              if [ -n "$CUSTOM_REL" ]; then
+                CUSTOM_REL="${CUSTOM_REL#./}"
+                CUSTOM_REL="${CUSTOM_REL#\$rootDir/}"
+                CUSTOM_REL="${CUSTOM_REL#\$projectDir/}"
+                mkdir -p "$(dirname "$CUSTOM_REL")"
+                cp -f "$KS_PATH" "$CUSTOM_REL"
+                echo "Copied debug.keystore to $CUSTOM_REL"
+              fi
+            fi
+          done
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
