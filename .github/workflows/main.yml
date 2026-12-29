@@ -67,28 +67,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Debug APK
-        id: gradle_build
-        continue-on-error: true
         run: |
-          set +e
-          ./gradlew assembleDebug --no-daemon --console=plain > /tmp/gradle.log 2>&1
-          CODE=$?
-          echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          cat /tmp/gradle.log
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee /tmp/gradle.log
 
       - name: Upload Error Log on Failure
-        if: steps.gradle_build.outputs.code != '0'
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: gradle-error-log
           path: /tmp/gradle.log
 
-      - name: Fail if Gradle failed
-        if: steps.gradle_build.outputs.code != '0'
-        run: exit "${{ steps.gradle_build.outputs.code }}"
-
       - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
+        if: success()
+        uses: actions/upload-artifact
