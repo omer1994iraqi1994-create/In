@@ -33,7 +33,7 @@ jobs:
           fi
           chmod +x ./gradlew
 
-      - name: Generate debug.keystore if missing
+      - name: Generate and distribute debug.keystore
         run: |
           mkdir -p "$HOME/.android"
           KS_PATH="$HOME/.android/debug.keystore"
@@ -47,21 +47,20 @@ jobs:
               -keysize 2048 \
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated $KS_PATH"
           fi
 
-          for f in app/build.gradle app/build.gradle.kts build.gradle build.gradle.kts; do
-            if [ -f "$f" ] && grep -q "debug.keystore" "$f"; then
-              CUSTOM_REL=$(grep -oE '[^"'\'']*debug\.keystore' "$f" | head -n 1)
-              if [ -n "$CUSTOM_REL" ]; then
-                CUSTOM_REL="${CUSTOM_REL#./}"
-                CUSTOM_REL="${CUSTOM_REL#\$rootDir/}"
-                CUSTOM_REL="${CUSTOM_REL#\$projectDir/}"
-                mkdir -p "$(dirname "$CUSTOM_REL")"
-                cp -f "$KS_PATH" "$CUSTOM_REL"
-                echo "Copied debug.keystore to $CUSTOM_REL"
-              fi
-            fi
-          done
+          # نسخ المفتاح إلى كل مجلد فرعي يحتوي على build.gradle أو build.gradle.kts
+          while IFS= read -r gradle_file; do
+            dir=$(dirname "$gradle_file")
+            mkdir -p "$dir"
+            cp -f "$KS_PATH" "$dir/debug.keystore"
+            mkdir -p "$dir/.android"
+            cp -f "$KS_PATH" "$dir/.android/debug.keystore"
+          done < <(find . -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) 2>/dev/null)
+
+          # نسخ المفتاح إلى أي مسار يذكر keystore داخل ملفات gradle
+          grep -rnE "keystore" . --include="*.gradle" --include="*.gradle.kts" 2>/dev/null | head -n 30 || true
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -72,9 +71,8 @@ jobs:
           ./gradlew assembleDebug --no-daemon --no-configuration-cache --console=plain 2>&1 | tee /tmp/gradle.log
           EXIT_CODE=${PIPESTATUS[0]}
           if [ "$EXIT_CODE" -ne 0 ]; then
-            echo "===== FIRST FAILURE CONTEXT ====="
-            grep -n -C 20 -E "FAILURE:|Execution failed for task|Could not determine|Could not resolve|^e: " /tmp/gradle.log | head -n 80 || tail -n 60 /tmp/gradle.log
-            echo "===== END ====="
+            echo "===== KEYSTORE / SIGNING ERRORS ====="
+            grep -n -C 5 -iE "keystore|signing|debugConfig|not found" /tmp/gradle.log | head -n 60 || true
             exit "$EXIT_CODE"
           fi
 
