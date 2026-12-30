@@ -402,7 +402,7 @@ private fun PlatformDetailView(
                     Icon(
                         imageVector = Icons.Rounded.AddTask,
                         contentDescription = null,
-                        tint = androidx.compose.ui.graphics.Color(0xFF070918),
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }

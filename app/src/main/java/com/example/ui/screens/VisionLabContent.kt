@@ -16,6 +16,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,9 +34,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,32 +61,45 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.VisionScanEntity
+import com.example.data.ml.ImageComparisonResult
+import com.example.data.ml.RealVisionAnalysis
 import com.example.data.model.IssueType
 import com.example.data.model.PlatformCatalog
 import com.example.data.model.VisionAnalysisResult
 import com.example.data.util.DateTimeUtils
+import com.example.data.util.ExportEngine
 import com.example.ui.components.AiSampleNoticeBanner
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientGlowButton
 import com.example.ui.components.LocalAppStrings
 import com.example.ui.components.PlatformBadge
 import com.example.ui.components.StatusPill
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalInfinityColors
+import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VisionLabContent(
     isAnalyzing: Boolean,
     result: VisionAnalysisResult?,
+    realVisionData: RealVisionAnalysis?,
+    comparisonResult: ImageComparisonResult?,
+    enhancedFile: File?,
     history: List<VisionScanEntity>,
     onAnalyze: (imageUri: String, platformId: String, note: String) -> Unit,
+    onCompareImages: (Uri, Uri) -> Unit,
+    onEnhanceImage: (Uri) -> Unit,
     onDeleteScan: (Long) -> Unit,
     onDraftAppealFromResult: (platformId: String, issueType: IssueType) -> Unit,
     onOpenCaseFromResult: (platformId: String, issueType: IssueType) -> Unit,
@@ -89,15 +108,25 @@ fun VisionLabContent(
     val strings = LocalAppStrings.current
     val isArabic = strings.isArabic
     val infinity = LocalInfinityColors.current
+    val context = LocalContext.current
 
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var secondCompareUri by remember { mutableStateOf<Uri?>(null) }
     var selectedPlatformId by remember { mutableStateOf("instagram") }
     var userNote by remember { mutableStateOf("") }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) selectedUri = uri }
+
+    val comparePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) selectedUri = uri
+        if (uri != null) {
+            secondCompareUri = uri
+            val first = selectedUri
+            if (first != null) onCompareImages(first, uri)
+        }
     }
 
     val scanAnim by rememberInfiniteTransition(label = "scan").animateFloat(
@@ -149,40 +178,19 @@ fun VisionLabContent(
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val y = size.height * scanAnim
                         drawRect(Color(0x5506081A))
-                        drawLine(
-                            color = scanColor,
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = 5f
-                        )
-                    }
-                }
-                if (selectedUri == null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(12.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xC007091C))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = if (isArabic) "اختر لقطة شاشة لرسالة التعطيل أو الرفض" else "Pick a suspension or rejection screenshot",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
+                        drawLine(color = scanColor, start = Offset(0f, y), end = Offset(size.width, y), strokeWidth = 5f)
                     }
                 }
             }
         }
 
-        // Platform selector + Pick photo + Note input
+        // Controls Card
         item {
             GlassCard {
                 Text(
-                    text = if (isArabic) "المنصة المرتبطة باللقطة" else "Target Platform",
+                    text = if (isArabic) "محرك ML Kit المحلي (OCR + تعرّف على الأجسام)" else "Real On-Device ML Kit (OCR + Labels)",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(8.dp))
@@ -195,31 +203,22 @@ fun VisionLabContent(
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = userNote,
                     onValueChange = { userNote = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("vision_note_input"),
-                    label = {
-                        Text(
-                            if (isArabic) "ملخص نص الخطأ الظاهر (اختياري)" else "Brief error text visible (optional)"
-                        )
-                    },
+                    label = { Text(if (isArabic) "ملاحظة أو نص خطأ إضافي (اختياري)" else "Additional context/note (optional)") },
                     minLines = 2,
                     maxLines = 3,
                     shape = RoundedCornerShape(14.dp)
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = {
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
+                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
@@ -239,14 +238,32 @@ fun VisionLabContent(
                         testTag = "vision_analyze_button",
                         modifier = Modifier.weight(1f),
                         leadingIcon = {
-                            Icon(
-                                Icons.Rounded.DocumentScanner,
-                                contentDescription = null,
-                                tint = Color(0xFF070918),
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
                         }
                     )
+                }
+                if (selectedUri != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { comparePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Compare, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isArabic) "مقارنة بصورة ثانية" else "Compare Image", style = MaterialTheme.typography.labelSmall)
+                        }
+                        OutlinedButton(
+                            onClick = { selectedUri?.let(onEnhanceImage) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isArabic) "تحسين المستند" else "Enhance Doc", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
                 if (isAnalyzing) {
                     Spacer(Modifier.height(10.dp))
@@ -255,7 +272,106 @@ fun VisionLabContent(
             }
         }
 
-        // Vision Result Card
+        // Real ML Kit Object Labels & Quality Metrics
+        if (realVisionData != null) {
+            item {
+                GlassCard(accentBorder = true) {
+                    Text(
+                        text = if (isArabic) "البيانات البصرية الحقيقية (ML Kit + التحليل المحلي)" else "Real On-Device Visual Telemetry",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = infinity.safeGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "${realVisionData.widthPx}×${realVisionData.heightPx}px • Brightness ${realVisionData.avgBrightness}/255 • Contrast ${realVisionData.contrastScore}% • dHash ${realVisionData.dHashHex}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    if (realVisionData.labels.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            realVisionData.labels.forEach { (label, conf) ->
+                                AssistChip(
+                                    onClick = {},
+                                    label = { Text("$label ${(conf * 100).toInt()}%", style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Two-Image Similarity Comparison Card
+        if (comparisonResult != null) {
+            item {
+                GlassCard(accentBorder = true) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) "نتيجة مقارنة الصور (dHash)" else "Image Similarity Result (dHash)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        StatusPill(text = "${comparisonResult.similarityPercent}%", tint = MaterialTheme.colorScheme.secondary)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(comparisonResult.verdict, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        text = "Hamming ${comparisonResult.hammingDistance}/64 • A:${comparisonResult.sizeA} • B:${comparisonResult.sizeB}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.5.sp,
+                        color = infinity.mutedText
+                    )
+                }
+            }
+        }
+
+        // Enhanced Document Output Card
+        if (enhancedFile != null) {
+            item {
+                GlassCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "المستند المحسّن جاهز" else "Enhanced Document Ready",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = infinity.safeGreen,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = enhancedFile.name,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.5.sp,
+                                color = infinity.mutedText
+                            )
+                        }
+                        OutlinedButton(onClick = {
+                            ExportEngine.exportAndShareFile(
+                                context, enhancedFile, "image/png",
+                                if (isArabic) "مشاركة المستند المحسّن" else "Share Enhanced Image"
+                            )
+                        }) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isArabic) "مشاركة" else "Share")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Interpretation Result Card
         if (result != null) {
             item {
                 val p = PlatformCatalog.byId(result.platformId)
@@ -269,39 +385,16 @@ fun VisionLabContent(
                             PlatformBadge(platform = p, size = 34.dp)
                             Spacer(Modifier.width(10.dp))
                             Column {
-                                Text(
-                                    text = result.issueType.label(isArabic),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = result.confidenceNote,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = infinity.warnAmber
-                                )
+                                Text(result.issueType.label(isArabic), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                Text(result.confidenceNote, style = MaterialTheme.typography.labelSmall, color = infinity.warnAmber)
                             }
                         }
-                        StatusPill(text = if (isArabic) "تجريبي" else "Sample", tint = infinity.warnAmber)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = if (isArabic) "النص المُستخلص (تجريبي):" else "Extracted Summary (Sample):",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Text(
-                        text = result.extractedSnippet,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = result.explanation,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Spacer(Modifier.height(10.dp))
+                    Text(result.extractedSnippet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(6.dp))
+                    Text(result.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -310,28 +403,25 @@ fun VisionLabContent(
                             .padding(10.dp)
                     ) {
                         Text(
-                            text = (if (isArabic) "الخطوة الرسمية الموصى بها: " else "Recommended Official Step: ") + result.recommendedAction,
+                            text = (if (isArabic) "الخطوة الرسمية: " else "Official Step: ") + result.recommendedAction,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = { onDraftAppealFromResult(result.platformId, result.issueType) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("vision_to_appeal_button"),
+                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (isArabic) "صياغة اعتراض" else "Draft Appeal", style = MaterialTheme.typography.labelMedium)
+                            Text(if (isArabic) "اعتراض" else "Appeal")
                         }
                         GradientGlowButton(
                             text = if (isArabic) "فتح قضية" else "Open Case",
                             onClick = { onOpenCaseFromResult(result.platformId, result.issueType) },
-                            testTag = "vision_to_case_button",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -356,32 +446,15 @@ fun VisionLabContent(
                         PlatformBadge(platform = p, size = 32.dp)
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = IssueType.fromId(scan.detectedIssueType).label(isArabic),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = DateTimeUtils.formatDateTime(scan.timestampMillis, isArabic),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = infinity.mutedText
-                            )
+                            Text(IssueType.fromId(scan.detectedIssueType).label(isArabic), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                            Text(DateTimeUtils.formatDateTime(scan.timestampMillis, isArabic), style = MaterialTheme.typography.labelSmall, color = infinity.mutedText)
                         }
                         IconButton(onClick = { onDeleteScan(scan.id) }) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = if (isArabic) "حذف" else "Delete",
-                                tint = infinity.mutedText
-                            )
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = infinity.mutedText)
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = scan.extractedSnippet,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2
-                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(scan.extractedSnippet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                 }
             }
         }

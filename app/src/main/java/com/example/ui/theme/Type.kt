@@ -8,6 +8,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+val AlmaraiFontFamily = FontFamily(
+    Font(R.font.almarai, FontWeight.Normal),
+    Font(R.font.almarai, FontWeight.Medium),
+    Font(R.font.almarai, FontWeight.SemiBold),
+    Font(R.font.almarai, FontWeight.Bold)
+)
+
 val CairoFontFamily = FontFamily(
     Font(R.font.cairo, FontWeight.Normal),
     Font(R.font.cairo, FontWeight.Medium),
@@ -29,21 +36,22 @@ val JetBrainsMonoFontFamily = FontFamily(
 )
 
 fun buildAppTypography(isArabic: Boolean): Typography {
-    val active = if (isArabic) CairoFontFamily else SpaceGroteskFontFamily
+    // Embedded Almarai is used across Arabic and cleanly paired with Space Grotesk for Latin when desired
+    val active = AlmaraiFontFamily
     return Typography(
         displaySmall = TextStyle(
             fontFamily = active,
             fontWeight = FontWeight.Bold,
             fontSize = 30.sp,
             lineHeight = 38.sp,
-            letterSpacing = if (isArabic) 0.sp else (-0.5).sp
+            letterSpacing = 0.sp
         ),
         headlineMedium = TextStyle(
             fontFamily = active,
             fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
             lineHeight = 32.sp,
-            letterSpacing = if (isArabic) 0.sp else (-0.3).sp
+            letterSpacing = 0.sp
         ),
         headlineSmall = TextStyle(
             fontFamily = active,
@@ -66,14 +74,14 @@ fun buildAppTypography(isArabic: Boolean): Typography {
         titleSmall = TextStyle(
             fontFamily = active,
             fontWeight = FontWeight.Medium,
-            fontSize = 13.sp,
-            lineHeight = 19.sp
+            fontSize = 13.5.sp,
+            lineHeight = 20.sp
         ),
         bodyLarge = TextStyle(
             fontFamily = active,
             fontWeight = FontWeight.Normal,
             fontSize = 15.sp,
-            lineHeight = 23.sp
+            lineHeight = 24.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = active,
@@ -85,7 +93,7 @@ fun buildAppTypography(isArabic: Boolean): Typography {
             fontFamily = active,
             fontWeight = FontWeight.Normal,
             fontSize = 12.sp,
-            lineHeight = 17.sp
+            lineHeight = 18.sp
         ),
         labelLarge = TextStyle(
             fontFamily = active,
@@ -103,8 +111,8 @@ fun buildAppTypography(isArabic: Boolean): Typography {
             fontFamily = active,
             fontWeight = FontWeight.Medium,
             fontSize = 10.5.sp,
-            lineHeight = 14.sp,
-            letterSpacing = if (isArabic) 0.sp else 0.4.sp
+            lineHeight = 15.sp,
+            letterSpacing = if (isArabic) 0.sp else 0.2.sp
         )
     )
 }

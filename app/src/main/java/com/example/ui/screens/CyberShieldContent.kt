@@ -64,13 +64,25 @@ import com.example.ui.theme.LocalInfinityColors
 @Composable
 fun CyberShieldContent(
     latestResult: CyberScanResult?,
+    scamReport: com.example.data.util.ScamMessageReport?,
+    fileRiskResult: com.example.data.util.FileRiskAssessment?,
+    alerts: List<com.example.data.local.SecurityAlertEntity>,
     history: List<CyberScanEntity>,
     onScanUrl: (String) -> Unit,
+    onScanScamMessage: (String) -> Unit,
+    onInspectFile: (android.net.Uri) -> Unit,
+    onResolveAlert: (Long, Boolean) -> Unit,
+    onDeleteAlert: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isArabic = LocalAppStrings.current.isArabic
     val infinity = LocalInfinityColors.current
     var urlInput by remember { mutableStateOf("") }
+    var scamInput by remember { mutableStateOf("") }
+
+    val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onInspectFile(uri) }
 
     val quickSamples = listOf(
         "https://help.instagram.com/",
@@ -177,7 +189,7 @@ fun CyberShieldContent(
                         Icon(
                             Icons.Rounded.Security,
                             contentDescription = null,
-                            tint = Color(0xFF070918),
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -333,6 +345,127 @@ fun CyberShieldContent(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(rule, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        // Scam Message Detector (Arabic Iraqi/MSA + English)
+        item {
+            GlassCard {
+                Text(
+                    text = if (isArabic) "كاشف رسائل الاحتيال والتصيد" else "Scam Message Detector",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = scamInput,
+                    onValueChange = { scamInput = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("scam_message_input"),
+                    label = { Text(if (isArabic) "ألصق أي رسالة مشبوهة (عراقي / عربي / إنجليزي)" else "Paste suspicious message to inspect") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(14.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                GradientGlowButton(
+                    text = if (isArabic) "فحص الرسالة" else "Analyze Message",
+                    onClick = { onScanScamMessage(scamInput) },
+                    enabled = scamInput.isNotBlank(),
+                    testTag = "scam_analyze_button",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (scamReport != null) {
+                    val sColor = when (scamReport.verdict) {
+                        "SCAM_ALERT" -> infinity.dangerRose
+                        "SUSPICIOUS" -> infinity.warnAmber
+                        else -> infinity.safeGreen
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    StatusPill(text = "${scamReport.verdict} • ${scamReport.riskScore}/100", tint = sColor)
+                    Spacer(Modifier.height(4.dp))
+                    (if (isArabic) scamReport.indicatorsAr else scamReport.indicatorsEn).forEach { line ->
+                        Text("• $line", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+
+        // Suspicious File Analyzer (SHA-256 + double-extension check)
+        item {
+            GlassCard {
+                Text(
+                    text = if (isArabic) "فاحص الملفات المشبوهة (SHA-256)" else "Suspicious File Risk Scanner",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { filePicker.launch(arrayOf("*/*")) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("cyber_file_pick_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(if (isArabic) "اختيار ملف للفحص الأمني" else "Pick Any File to Inspect")
+                }
+                if (fileRiskResult != null) {
+                    val rColor = when (fileRiskResult.riskLevel) {
+                        "HIGH" -> infinity.dangerRose
+                        "WARN" -> infinity.warnAmber
+                        else -> infinity.safeGreen
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    StatusPill(text = "${fileRiskResult.riskLevel} • ${fileRiskResult.riskScore}/100", tint = rColor)
+                    Spacer(Modifier.height(4.dp))
+                    Text(fileRiskResult.fileName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        text = "SHA-256: ${fileRiskResult.sha256.take(36)}...",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.sp,
+                        color = infinity.mutedText
+                    )
+                    (if (isArabic) fileRiskResult.findingsAr else fileRiskResult.findingsEn).forEach { line ->
+                        Text("• $line", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        // Active Security Alerts Log
+        if (alerts.isNotEmpty()) {
+            item {
+                Text(
+                    text = if (isArabic) "التنبيهات الأمنية (${alerts.count { !it.isResolved }})" else "Security Alerts (${alerts.count { !it.isResolved }})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(alerts.take(8), key = { it.id }) { alert ->
+                val aColor = when (alert.severity) {
+                    "HIGH" -> infinity.dangerRose
+                    "MEDIUM" -> infinity.warnAmber
+                    else -> MaterialTheme.colorScheme.secondary
+                }
+                GlassCard(contentPadding = PaddingValues(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(alert.title, style = MaterialTheme.typography.labelLarge, color = aColor, fontWeight = FontWeight.Bold)
+                            Text(alert.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        androidx.compose.material3.TextButton(onClick = { onResolveAlert(alert.id, !alert.isResolved) }) {
+                            Text(if (alert.isResolved) (if (isArabic) "تم" else "Done") else (if (isArabic) "حل" else "Resolve"))
+                        }
                     }
                 }
             }

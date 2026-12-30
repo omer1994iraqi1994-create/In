@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -30,12 +28,18 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +64,10 @@ import com.example.data.local.RecoveryCaseEntity
 import com.example.data.model.CaseStatus
 import com.example.data.model.IssueType
 import com.example.data.model.PlatformCatalog
+import com.example.data.model.SituationStatus
+import com.example.data.model.SituationTriageEngine
+import com.example.data.util.QuantumFileEngine
+import com.example.data.util.SystemHealthSnapshot
 import com.example.ui.components.AiSampleNoticeBanner
 import com.example.ui.components.CompletenessRing
 import com.example.ui.components.EmptyStatePanel
@@ -70,6 +78,7 @@ import com.example.ui.components.OfficialBoundaryBanner
 import com.example.ui.components.PlatformBadge
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
+import com.example.ui.components.TitanCoreOrb
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalInfinityColors
 
@@ -79,10 +88,19 @@ fun HomeScreen(
     appealsCount: Int,
     scansCount: Int,
     visionCount: Int,
+    vaultFilesCount: Int,
+    duplicateGroupsCount: Int,
+    openAlertsCount: Int,
+    systemHealth: SystemHealthSnapshot,
     isDarkTheme: Boolean,
+    savedTriageStatus: String = "",
+    savedTriageDeadlineMillis: Long = 0L,
+    onOpenTriage: () -> Unit = {},
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
+    onRefreshHealth: () -> Unit,
     onOpenCreateCase: () -> Unit,
+    onOpenVault: () -> Unit,
     onOpenToolTab: (Int) -> Unit,
     onOpenChat: () -> Unit,
     onOpenPlatforms: () -> Unit,
@@ -103,34 +121,20 @@ fun HomeScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Brand Header + Theme/Language Switches
+        // Brand Header with animated TITAN Core Orb + Theme/Language Switches
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = Color(0xFF060714),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TitanCoreOrb(size = 42.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
                         Text(
                             text = strings.appTitle,
                             fontFamily = JetBrainsMonoFontFamily,
@@ -139,13 +143,14 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                             letterSpacing = 1.sp
                         )
+                        Text(
+                            text = strings.appSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = strings.appSubtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,6 +183,68 @@ fun HomeScreen(
             AiSampleNoticeBanner()
         }
 
+        // Featured Feature #1: "شنو وضعك؟" (What's Your Situation?) Triage Card
+        item {
+            val activeTriage = SituationStatus.fromId(savedTriageStatus)
+            val countdown = if (activeTriage == SituationStatus.REVIEW_WITH_TIMER && savedTriageDeadlineMillis > 0L) {
+                SituationTriageEngine.computeCountdown(savedTriageDeadlineMillis)
+            } else null
+
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_situation_triage_card"),
+                accentBorder = true,
+                onClick = onOpenTriage
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (countdown != null) Icons.Rounded.HourglassTop else Icons.Rounded.HelpOutline,
+                            contentDescription = if (isArabic) "شنو وضعك؟" else "What's your situation?",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isArabic) "شنو وضعك؟" else "What's Your Situation?",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = when {
+                                countdown != null -> SituationTriageEngine.formatCountdownLabel(countdown, isArabic)
+                                activeTriage != null -> activeTriage.title(isArabic)
+                                isArabic -> "مراجعة بعدّاد • مراجعة مغلقة • اختراق • غير معروف"
+                                else -> "Open review • Closed • Hacked • Not sure"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (countdown != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    StatusPill(
+                        text = if (activeTriage != null) activeTriage.shortLabel(isArabic) else if (isArabic) "ابدأ" else "Start",
+                        tint = if (activeTriage == SituationStatus.REVIEW_CLOSED) infinity.dangerRose else MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
         // Hero Banner Card with generated 3D Prism artwork
         item {
             val previewPainter = if (LocalInspectionMode.current) {
@@ -187,7 +254,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .border(
                         width = 1.dp,
                         brush = Brush.linearGradient(
@@ -196,7 +263,7 @@ fun HomeScreen(
                                 MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
                             )
                         ),
-                        shape = RoundedCornerShape(26.dp)
+                        shape = RoundedCornerShape(16.dp)
                     )
             ) {
                 AsyncImage(
@@ -229,7 +296,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     StatusPill(
-                        text = if (isArabic) "منصة استرداد رسمية • 7 منصات" else "Official Recovery • 7 Platforms",
+                        text = if (isArabic) "TITAN X ∞ • Android ${systemHealth.androidVersion}" else "TITAN X ∞ • Android ${systemHealth.androidVersion}",
                         tint = Color(0xFF7DD3FC)
                     )
                     Spacer(Modifier.height(10.dp))
@@ -256,7 +323,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
-                                tint = Color(0xFF070918),
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -320,7 +387,117 @@ fun HomeScreen(
             }
         }
 
-        // Quick Core Modules 2x2 Grid
+        // Real-Time Device & Vault Telemetry Card (strictly real StatFs + DB data)
+        item {
+            GlassCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Storage,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isArabic) "مراقبة النظام الفعلية" else "Live Device Telemetry",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    IconButton(
+                        onClick = onRefreshHealth,
+                        modifier = Modifier.testTag("home_refresh_health_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = if (isArabic) "تحديث القياسات" else "Refresh telemetry",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (systemHealth.usedPercent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (isArabic) {
+                            "المستخدم: ${QuantumFileEngine.formatBytes(systemHealth.usedStorageBytes)} (${systemHealth.usedPercent}%)"
+                        } else {
+                            "Used: ${QuantumFileEngine.formatBytes(systemHealth.usedStorageBytes)} (${systemHealth.usedPercent}%)"
+                        },
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (isArabic) {
+                            "المتاح: ${QuantumFileEngine.formatBytes(systemHealth.freeStorageBytes)}"
+                        } else {
+                            "Free: ${QuantumFileEngine.formatBytes(systemHealth.freeStorageBytes)}"
+                        },
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MiniStatPill(
+                        label = if (isArabic) "ملفات الخزنة" else "Vault",
+                        value = "$vaultFilesCount",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniStatPill(
+                        label = if (isArabic) "مكررات" else "Dupes",
+                        value = "$duplicateGroupsCount",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniStatPill(
+                        label = if (isArabic) "تنبيهات أمنية" else "Alerts",
+                        value = "$openAlertsCount",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    StatusPill(
+                        text = "${systemHealth.transportLabel} • SDK ${systemHealth.sdkInt}",
+                        tint = if (systemHealth.isOnline) infinity.safeGreen else infinity.warnAmber
+                    )
+                    StatusPill(
+                        text = if (systemHealth.usesBroadStoragePermission) {
+                            if (isArabic) "صلاحية تخزين واسعة" else "Broad storage"
+                        } else {
+                            if (isArabic) "SAF آمن فقط" else "Zero broad perms"
+                        },
+                        tint = if (systemHealth.usesBroadStoragePermission) infinity.dangerRose else MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+        }
+
+        // Quick Core Modules
         item {
             SectionHeader(title = strings.quickModules)
         }
@@ -329,7 +506,7 @@ fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickModuleCard(
                         title = strings.toolVision,
-                        subtitle = strings.toolVisionDesc,
+                        subtitle = if (isArabic) "ML Kit OCR ومقارنة" else "ML Kit OCR & Compare",
                         icon = Icons.Rounded.DocumentScanner,
                         accent = MaterialTheme.colorScheme.secondary,
                         onClick = { onOpenToolTab(0) },
@@ -349,7 +526,7 @@ fun HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickModuleCard(
                         title = strings.toolShield,
-                        subtitle = strings.toolShieldDesc,
+                        subtitle = if (isArabic) "تصيد، رسائل، ملفات" else "URLs, Scams & Files",
                         icon = Icons.Rounded.Security,
                         accent = infinity.safeGreen,
                         onClick = { onOpenToolTab(2) },
@@ -357,19 +534,65 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f)
                     )
                     QuickModuleCard(
-                        title = strings.toolChat,
-                        subtitle = strings.toolChatDesc,
-                        icon = Icons.Rounded.ChatBubbleOutline,
+                        title = strings.navVault,
+                        subtitle = if (isArabic) "استرداد، نسخ، أتمتة" else "SAF, Backup & Rules",
+                        icon = Icons.Rounded.Inventory2,
                         accent = infinity.warnAmber,
-                        onClick = onOpenChat,
-                        testTag = "quick_chat_card",
+                        onClick = onOpenVault,
+                        testTag = "quick_vault_card",
                         modifier = Modifier.weight(1f)
                     )
+                }
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_chat_card"),
+                    onClick = onOpenChat,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChatBubbleOutline,
+                                contentDescription = strings.toolChat,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.toolChat,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isArabic) "لهجة عراقية • قراءة OCR للصور • ذاكرة يتحكم بها المستخدم" else "Iraqi Dialect • OCR Attachments • User Memories",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Wifi,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
 
-        // Horizontal Platforms Strip
+        // Horizontal Platforms Strip (links to the 7 official portals screen)
         item {
             SectionHeader(
                 title = strings.globalPlatformsTitle,

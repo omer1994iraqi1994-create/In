@@ -77,6 +77,7 @@ fun AppealFactoryContent(
     generatedAppeal: GeneratedAppeal?,
     isAnalyzingReply: Boolean,
     replyAnalysis: ReplyAnalysis?,
+    socialExportReport: com.example.data.util.SocialExportReport?,
     history: List<AppealEntity>,
     prefillPlatformId: String?,
     prefillIssueType: IssueType?,
@@ -91,6 +92,7 @@ fun AppealFactoryContent(
         truthConfirmed: Boolean
     ) -> Unit,
     onAnalyzeReply: (platformId: String, replyText: String) -> Unit,
+    onAnalyzeSocialExport: (android.content.Context, android.net.Uri) -> Unit,
     onDeleteAppeal: (Long) -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -99,6 +101,10 @@ fun AppealFactoryContent(
     val isArabic = strings.isArabic
     val infinity = LocalInfinityColors.current
     val context = LocalContext.current
+
+    val socialExportPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onAnalyzeSocialExport(context, uri) }
 
     var platformId by remember { mutableStateOf("instagram") }
     var issueType by remember { mutableStateOf(IssueType.DISABLED) }
@@ -281,7 +287,7 @@ fun AppealFactoryContent(
                         Icon(
                             Icons.Rounded.AutoFixHigh,
                             contentDescription = null,
-                            tint = Color(0xFF070918),
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -419,6 +425,62 @@ fun AppealFactoryContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        // Authorized Social Export Data Analyzer (.txt / .json)
+        item {
+            GlassCard(accentBorder = true) {
+                Text(
+                    text = if (isArabic) "محلل البيانات المصدّرة (WhatsApp / Telegram / Meta)" else "Authorized Social Export Analyzer",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (isArabic) {
+                        "اختر ملف محادثة أو أرشيف مصدّر بصلاحيتك (.txt أو .json) لتحليله محلياً وكشف الروابط المشبوهة."
+                    } else {
+                        "Pick an authorized exported chat or archive (.txt/.json) to summarize locally and flag phishing links."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { socialExportPicker.launch(arrayOf("text/*", "application/json", "*/*")) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("social_export_pick_button"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(if (isArabic) "اختيار ملف مصدّر (.txt / .json)" else "Pick Exported File (.txt / .json)")
+                }
+                if (socialExportReport != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (isArabic) socialExportReport.summaryAr else socialExportReport.summaryEn,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (socialExportReport.topSenders.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = (if (isArabic) "أكثر المشاركين: " else "Top senders: ") +
+                                socialExportReport.topSenders.joinToString(", ") { "${it.first} (${it.second})" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    if (socialExportReport.suspiciousLinks.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        StatusPill(
+                            text = if (isArabic) "${socialExportReport.suspiciousLinks.size} رابط مشبوه" else "${socialExportReport.suspiciousLinks.size} suspicious link(s)",
+                            tint = infinity.dangerRose
+                        )
+                    }
                 }
             }
         }

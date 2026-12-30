@@ -1,12 +1,17 @@
 package com.example.data.repository
 
 import com.example.data.local.AppealEntity
+import com.example.data.local.AutomationRuleEntity
 import com.example.data.local.CaseActionEntity
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.CyberScanEntity
 import com.example.data.local.RecoveryCaseEntity
 import com.example.data.local.RecoveryDao
+import com.example.data.local.SecurityAlertEntity
+import com.example.data.local.UserMemoryEntity
+import com.example.data.local.VaultFileEntity
 import com.example.data.local.VisionScanEntity
+import com.example.data.work.TitanAutomationWorker
 import kotlinx.coroutines.flow.Flow
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
@@ -21,9 +26,50 @@ class RecoveryRepository(
     val chatMessages: Flow<List<ChatMessageEntity>> = dao.observeChatMessages()
     val cyberScans: Flow<List<CyberScanEntity>> = dao.observeCyberScans()
     val visionScans: Flow<List<VisionScanEntity>> = dao.observeVisionScans()
+    val vaultFiles: Flow<List<VaultFileEntity>> = dao.observeVaultFiles()
+    val securityAlerts: Flow<List<SecurityAlertEntity>> = dao.observeSecurityAlerts()
+    val automationRules: Flow<List<AutomationRuleEntity>> = dao.observeAutomationRules()
+    val userMemories: Flow<List<UserMemoryEntity>> = dao.observeUserMemories()
 
-    fun observeCase(caseId: Long): Flow<RecoveryCaseEntity?> = dao.observeCaseById(caseId)
-    fun observeActionsForCase(caseId: Long): Flow<List<CaseActionEntity>> = dao.observeActionsForCase(caseId)
+    suspend fun ensureDefaultAutomationRules() {
+        dao.seedAutomationRules(
+            listOf(
+                AutomationRuleEntity(
+                    id = TitanAutomationWorker.RULE_DUPLICATE_AUDIT,
+                    nameAr = "فحص الملفات المكررة التلقائي",
+                    nameEn = "Scheduled Duplicate Audit",
+                    descriptionAr = "يقارن بصمات SHA-256 للملفات المفهرسة ويكتشف النسخ المكررة.",
+                    descriptionEn = "Compares SHA-256 hashes of indexed files to identify exact duplicates.",
+                    intervalHours = 24,
+                    isEnabled = false,
+                    lastRunMillis = 0L,
+                    lastResultSummary = ""
+                ),
+                AutomationRuleEntity(
+                    id = TitanAutomationWorker.RULE_BACKUP_REMINDER,
+                    nameAr = "تذكير النسخ الاحتياطي ومتابعة الحالات",
+                    nameEn = "Backup & Case Follow-Up Check",
+                    descriptionAr = "ينبّهك عند استحقاق موعد متابعة قضية أو مراجعة النسخ الاحتياطية.",
+                    descriptionEn = "Alerts you when recovery cases reach their follow-up reminder date.",
+                    intervalHours = 12,
+                    isEnabled = false,
+                    lastRunMillis = 0L,
+                    lastResultSummary = ""
+                ),
+                AutomationRuleEntity(
+                    id = TitanAutomationWorker.RULE_INTEGRITY_CHECK,
+                    nameAr = "فحص سلامة الملفات (SHA-256)",
+                    nameEn = "SHA-256 Integrity Verification",
+                    descriptionAr = "يعيد حساب البصمة الرقمية للملفات للتأكد من عدم تعديلها أو تلفها.",
+                    descriptionEn = "Recalculates file hashes to detect corruption or tampering.",
+                    intervalHours = 48,
+                    isEnabled = false,
+                    lastRunMillis = 0L,
+                    lastResultSummary = ""
+                )
+            )
+        )
+    }
 
     suspend fun createCase(
         platformId: String,
@@ -73,10 +119,14 @@ class RecoveryRepository(
         return id
     }
 
+    suspend fun restoreBackup(cases: List<RecoveryCaseEntity>, appeals: List<AppealEntity>) {
+        cases.forEach { dao.insertCase(it) }
+        appeals.forEach { dao.insertAppeal(it) }
+    }
+
     suspend fun updateCaseStatus(caseEntity: RecoveryCaseEntity, newStatus: String, isArabic: Boolean) {
         val now = System.currentTimeMillis()
-        val updated = caseEntity.copy(status = newStatus, lastUpdatedMillis = now)
-        dao.updateCase(updated)
+        dao.updateCase(caseEntity.copy(status = newStatus, lastUpdatedMillis = now))
         dao.insertAction(
             CaseActionEntity(
                 caseId = caseEntity.id,
@@ -88,11 +138,7 @@ class RecoveryRepository(
         )
     }
 
-    suspend fun toggleEvidenceFlag(
-        caseEntity: RecoveryCaseEntity,
-        field: String,
-        value: Boolean
-    ) {
+    suspend fun toggleEvidenceFlag(caseEntity: RecoveryCaseEntity, field: String, value: Boolean) {
         val now = System.currentTimeMillis()
         val modified = when (field) {
             "email" -> caseEntity.copy(hasRegisteredEmail = value)
@@ -102,18 +148,12 @@ class RecoveryRepository(
             else -> caseEntity
         }
         val assessed = aiRepository.assessCase(modified)
-        dao.updateCase(
-            modified.copy(
-                completenessScore = assessed.completenessScore,
-                lastUpdatedMillis = now
-            )
-        )
+        dao.updateCase(modified.copy(completenessScore = assessed.completenessScore, lastUpdatedMillis = now))
     }
 
     suspend fun updateCaseReminder(caseEntity: RecoveryCaseEntity, daysFromNow: Int, isArabic: Boolean) {
         val now = System.currentTimeMillis()
-        val newReminder = now + TimeUnit.DAYS.toMillis(daysFromNow.toLong())
-        dao.updateCase(caseEntity.copy(reminderAtMillis = newReminder, lastUpdatedMillis = now))
+        dao.updateCase(caseEntity.copy(reminderAtMillis = now + TimeUnit.DAYS.toMillis(daysFromNow.toLong()), lastUpdatedMillis = now))
         dao.insertAction(
             CaseActionEntity(
                 caseId = caseEntity.id,
@@ -138,7 +178,6 @@ class RecoveryRepository(
     }
 
     suspend fun deleteCase(caseEntity: RecoveryCaseEntity) = dao.deleteCase(caseEntity)
-
     suspend fun saveAppeal(entity: AppealEntity): Long = dao.insertAppeal(entity)
     suspend fun deleteAppeal(id: Long) = dao.deleteAppealById(id)
 
@@ -162,9 +201,52 @@ class RecoveryRepository(
     }
 
     suspend fun clearChat() = dao.clearChat()
-
     suspend fun saveCyberScan(entity: CyberScanEntity) = dao.insertCyberScan(entity)
-
     suspend fun saveVisionScan(entity: VisionScanEntity) = dao.insertVisionScan(entity)
     suspend fun deleteVisionScan(id: Long) = dao.deleteVisionScanById(id)
+
+    // Vault Files
+    suspend fun replaceVaultIndex(files: List<VaultFileEntity>) {
+        dao.clearVaultFiles()
+        if (files.isNotEmpty()) dao.insertVaultFiles(files)
+    }
+
+    suspend fun updateVaultFile(file: VaultFileEntity) = dao.updateVaultFile(file)
+    suspend fun deleteVaultFile(id: Long) = dao.deleteVaultFileById(id)
+
+    // Security Alerts
+    suspend fun logSecurityAlert(source: String, severity: String, title: String, detail: String) {
+        dao.insertSecurityAlert(
+            SecurityAlertEntity(
+                source = source,
+                severity = severity,
+                title = title,
+                detail = detail,
+                isResolved = false,
+                timestampMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun resolveAlert(id: Long, resolved: Boolean) = dao.setSecurityAlertResolved(id, resolved)
+    suspend fun deleteAlert(id: Long) = dao.deleteSecurityAlertById(id)
+
+    // Automation Rules
+    suspend fun setRuleEnabled(id: String, enabled: Boolean) = dao.setAutomationRuleEnabled(id, enabled)
+
+    // User Memories
+    suspend fun getEnabledMemories(): List<UserMemoryEntity> = dao.getEnabledMemoriesSnapshot()
+    suspend fun saveMemory(key: String, value: String) {
+        dao.insertUserMemory(
+            UserMemoryEntity(
+                memoryKey = key.trim(),
+                memoryValue = value.trim(),
+                isEnabled = true,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun setMemoryEnabled(id: Long, enabled: Boolean) = dao.setUserMemoryEnabled(id, enabled)
+    suspend fun deleteMemory(id: Long) = dao.deleteUserMemoryById(id)
 }

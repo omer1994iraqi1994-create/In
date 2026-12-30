@@ -65,6 +65,8 @@ import com.example.data.local.ChatMessageEntity
 import com.example.data.local.RecoveryCaseEntity
 import com.example.ui.components.AiSampleNoticeBanner
 import com.example.ui.components.LocalAppStrings
+import com.example.ui.components.StatusPill
+import com.example.ui.components.TitanCoreOrb
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalInfinityColors
 
@@ -73,6 +75,7 @@ fun ChatScreen(
     messages: List<ChatMessageEntity>,
     isThinking: Boolean,
     allowCaseContext: Boolean,
+    activeMemoriesCount: Int = 0,
     activeCase: RecoveryCaseEntity?,
     onToggleCaseContext: (Boolean) -> Unit,
     onSendMessage: (text: String, imageUri: String?, linkedCase: RecoveryCaseEntity?) -> Unit,
@@ -116,34 +119,14 @@ fun ChatScreen(
             .padding(horizontal = 16.dp)
             .padding(top = 12.dp, bottom = 84.dp)
     ) {
-        // Header with glowing 3D AI Neural Orb
-        val previewPainter = if (LocalInspectionMode.current) {
-            painterResource(R.drawable.img_ai_orb_1798561608965)
-        } else null
-
+        // Header with animated TITAN Core Orb
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
-                    model = R.drawable.img_ai_orb_1798561608965,
-                    contentDescription = "Infinity AI Core Orb",
-                    placeholder = previewPainter,
-                    error = previewPainter,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .border(
-                            width = 1.5.dp,
-                            brush = Brush.linearGradient(
-                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
-                            ),
-                            shape = CircleShape
-                        )
-                )
+                TitanCoreOrb(size = 48.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
@@ -154,7 +137,7 @@ fun ChatScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = if (isArabic) "يفهم اللهجة العراقية • العربية • الإنجليزية" else "Iraqi Dialect • Arabic • English",
+                        text = if (isArabic) "يفهم اللهجة العراقية • OCR محلي • ذاكرة خاصة" else "Iraqi Dialect • On-Device OCR • User Memory",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -194,6 +177,13 @@ fun ChatScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    if (activeMemoriesCount > 0) {
+                        Spacer(Modifier.height(4.dp))
+                        StatusPill(
+                            text = if (isArabic) "ذاكرة نشطة: $activeMemoriesCount" else "Active memories: $activeMemoriesCount",
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                     if (activeCase != null && allowCaseContext) {
                         Text(
                             text = "${activeCase.caseCode} • ${activeCase.accountHandle}",
@@ -230,16 +220,7 @@ fun ChatScreen(
                             .padding(vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AsyncImage(
-                            model = R.drawable.img_ai_orb_1798561608965,
-                            contentDescription = null,
-                            placeholder = previewPainter,
-                            error = previewPainter,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(92.dp)
-                                .clip(CircleShape)
-                        )
+                        TitanCoreOrb(size = 96.dp)
                         Spacer(Modifier.height(14.dp))
                         Text(
                             text = if (isArabic) "هلا بيك بـ Infinity AI 👋" else "Welcome to Infinity AI",
@@ -370,7 +351,7 @@ fun ChatScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Send,
                         contentDescription = strings.send,
-                        tint = Color(0xFF070918)
+                        tint = MaterialTheme.colorScheme.onPrimary
                     )
                 }
             }

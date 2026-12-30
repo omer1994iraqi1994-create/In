@@ -59,36 +59,33 @@ fun InfinityAmbientBackground(
 
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(infinity.gradientTop, infinity.gradientBottom)
+            if (infinity.isDark) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(infinity.gradientTop, infinity.gradientBottom)
+                    )
                 )
-            )
-            // Subtle luxury radial atmospheric orbs
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        primary.copy(alpha = if (infinity.isDark) 0.18f else 0.08f),
-                        Color.Transparent
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(primary.copy(alpha = 0.18f), Color.Transparent),
+                        center = Offset(size.width * 0.15f, size.height * 0.08f),
+                        radius = size.width * 0.75f
                     ),
                     center = Offset(size.width * 0.15f, size.height * 0.08f),
                     radius = size.width * 0.75f
-                ),
-                center = Offset(size.width * 0.15f, size.height * 0.08f),
-                radius = size.width * 0.75f
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        secondary.copy(alpha = if (infinity.isDark) 0.13f else 0.07f),
-                        Color.Transparent
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(secondary.copy(alpha = 0.13f), Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.35f),
+                        radius = size.width * 0.7f
                     ),
                     center = Offset(size.width * 0.88f, size.height * 0.35f),
                     radius = size.width * 0.7f
-                ),
-                center = Offset(size.width * 0.88f, size.height * 0.35f),
-                radius = size.width * 0.7f
-            )
+                )
+            } else {
+                drawRect(color = infinity.gradientTop)
+            }
         }
         content()
     }
@@ -98,7 +95,7 @@ fun InfinityAmbientBackground(
 fun GlassCard(
     modifier: Modifier = Modifier,
     accentBorder: Boolean = false,
-    cornerRadius: Dp = 22.dp,
+    cornerRadius: Dp = 16.dp,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -145,6 +142,8 @@ fun GradientGlowButton(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val infinity = LocalInfinityColors.current
     val shape = RoundedCornerShape(16.dp)
     val alpha = if (enabled) 1f else 0.45f
 
@@ -154,9 +153,15 @@ fun GradientGlowButton(
             .height(50.dp)
             .clip(shape)
             .background(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(primary.copy(alpha = alpha), secondary.copy(alpha = alpha))
-                )
+                brush = if (infinity.isDark) {
+                    Brush.horizontalGradient(
+                        colors = listOf(primary.copy(alpha = alpha), secondary.copy(alpha = alpha))
+                    )
+                } else {
+                    Brush.horizontalGradient(
+                        colors = listOf(primary.copy(alpha = alpha), primary.copy(alpha = alpha))
+                    )
+                }
             )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp),
@@ -173,7 +178,7 @@ fun GradientGlowButton(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                color = Color(0xFF070918),
+                color = onPrimary,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -95,3 +95,60 @@ data class VisionScanEntity(
     val recommendedAction: String,
     val timestampMillis: Long
 )
+
+// --- TITAN X ∞ v2 Entities ---
+
+@Entity(
+    tableName = "vault_files",
+    indices = [Index("category"), Index("sha256"), Index("displayName")]
+)
+data class VaultFileEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val uriString: String,
+    val displayName: String,
+    val mimeType: String,
+    val category: String, // "PHOTO", "VIDEO", "AUDIO", "DOCUMENT", "BACKUP", "OTHER"
+    val sizeBytes: Long,
+    val lastModifiedMillis: Long,
+    val sha256: String,
+    val integrityStatus: String, // "VERIFIED", "CHANGED", "UNCHECKED"
+    val riskLevel: String, // "SAFE", "WARN", "HIGH"
+    val isBackupCandidate: Boolean,
+    val lastScannedMillis: Long
+)
+
+@Entity(
+    tableName = "security_alerts",
+    indices = [Index("severity"), Index("timestampMillis")]
+)
+data class SecurityAlertEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val source: String, // "URL_SCAN", "SCAM_MSG", "FILE_RISK", "AUTOMATION", "SOCIAL_EXPORT"
+    val severity: String, // "LOW", "MEDIUM", "HIGH"
+    val title: String,
+    val detail: String,
+    val isResolved: Boolean,
+    val timestampMillis: Long
+)
+
+@Entity(tableName = "automation_rules")
+data class AutomationRuleEntity(
+    @PrimaryKey val id: String,
+    val nameAr: String,
+    val nameEn: String,
+    val descriptionAr: String,
+    val descriptionEn: String,
+    val intervalHours: Int,
+    val isEnabled: Boolean,
+    val lastRunMillis: Long,
+    val lastResultSummary: String
+)
+
+@Entity(tableName = "user_memories")
+data class UserMemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val memoryKey: String,
+    val memoryValue: String,
+    val isEnabled: Boolean,
+    val updatedAtMillis: Long
+)

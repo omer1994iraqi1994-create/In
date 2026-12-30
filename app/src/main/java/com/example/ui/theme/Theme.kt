@@ -31,26 +31,26 @@ data class InfinityColors(
 
 val LocalInfinityColors = staticCompositionLocalOf {
     InfinityColors(
-        glassSurface = GlassCardDark,
-        glassElevated = GlassCardElevatedDark,
-        glassBorder = GlassStrokeDark,
-        glassBorderAccent = GlassStrokeCyan,
-        gradientTop = VoidObsidian,
-        gradientBottom = Color(0xFF0A0D22),
-        safeGreen = EmeraldSafe,
-        safeContainer = EmeraldContainerDark,
-        warnAmber = AmberWarn,
-        warnContainer = AmberContainerDark,
-        dangerRose = RoseDanger,
-        dangerContainer = RoseContainerDark,
-        mutedText = TextMutedDark,
-        isDark = true
+        glassSurface = SoftIndigoCard,
+        glassElevated = SoftIndigoCardElevated,
+        glassBorder = CleanCardBorder,
+        glassBorderAccent = CleanAccentBorder,
+        gradientTop = CleanWhiteBackground,
+        gradientBottom = CleanWhiteBackground,
+        safeGreen = EmeraldSafeLight,
+        safeContainer = Color(0xFFD1FAE5),
+        warnAmber = AmberWarnLight,
+        warnContainer = Color(0xFFFEF3C7),
+        dangerRose = RoseDangerLight,
+        dangerContainer = Color(0xFFFEE2E2),
+        mutedText = SlateMutedText,
+        isDark = false
     )
 }
 
 private val RecoveryDarkScheme = darkColorScheme(
     primary = ElectricViolet,
-    onPrimary = Color(0xFF140736),
+    onPrimary = Color.White,
     primaryContainer = DeepVioletContainer,
     onPrimaryContainer = OnVioletContainerDark,
     secondary = LuminousCyan,
@@ -74,41 +74,41 @@ private val RecoveryDarkScheme = darkColorScheme(
 )
 
 private val RecoveryLightScheme = lightColorScheme(
-    primary = RoyalVioletLight,
+    primary = BrandRoyalBlue,
     onPrimary = Color.White,
-    primaryContainer = RoyalVioletContainer,
-    onPrimaryContainer = OnVioletContainerLight,
-    secondary = SapphireCyanLight,
+    primaryContainer = BrandRoyalBlueContainer,
+    onPrimaryContainer = OnBrandBlueContainer,
+    secondary = BrandRoyalBlueDark,
     onSecondary = Color.White,
-    secondaryContainer = SapphireContainerLight,
-    onSecondaryContainer = OnCyanContainerLight,
+    secondaryContainer = SoftIndigoCard,
+    onSecondaryContainer = InkCharcoalText,
     tertiary = EmeraldSafeLight,
     onTertiary = Color.White,
-    background = PearlBackground,
-    onBackground = TextPrimaryLight,
-    surface = FrostedSurfaceLight,
-    onSurface = TextPrimaryLight,
-    surfaceVariant = SoftIndigoLight,
-    onSurfaceVariant = TextSecondaryLight,
-    outline = Color(0xFFCBD2EA),
-    outlineVariant = Color(0xFFE0E5F5),
+    background = CleanWhiteBackground,
+    onBackground = InkCharcoalText,
+    surface = CleanWhiteBackground,
+    onSurface = InkCharcoalText,
+    surfaceVariant = SoftIndigoCard,
+    onSurfaceVariant = SlateSecondaryText,
+    outline = CleanCardBorder,
+    outlineVariant = Color(0xFFE2E8F0),
     error = RoseDangerLight,
     onError = Color.White,
-    errorContainer = Color(0xFFFFE4E6),
-    onErrorContainer = Color(0xFF881337)
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF991B1B)
 )
 
 @Composable
 fun RecoveryAiTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     isArabic: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) RecoveryDarkScheme else RecoveryLightScheme
     val infinityColors = if (darkTheme) {
         InfinityColors(
-            glassSurface = GlassCardDark.copy(alpha = 0.86f),
-            glassElevated = GlassCardElevatedDark.copy(alpha = 0.92f),
+            glassSurface = GlassCardDark.copy(alpha = 0.88f),
+            glassElevated = GlassCardElevatedDark.copy(alpha = 0.94f),
             glassBorder = GlassStrokeDark,
             glassBorderAccent = GlassStrokeCyan,
             gradientTop = VoidObsidian,
@@ -124,19 +124,19 @@ fun RecoveryAiTheme(
         )
     } else {
         InfinityColors(
-            glassSurface = FrostedSurfaceLight.copy(alpha = 0.94f),
-            glassElevated = Color(0xFFF9FAFF),
-            glassBorder = GlassStrokeLight,
-            glassBorderAccent = Color(0x330284C7),
-            gradientTop = Color(0xFFF0F2FC),
-            gradientBottom = Color(0xFFF8F9FE),
+            glassSurface = SoftIndigoCard,
+            glassElevated = CleanWhiteBackground,
+            glassBorder = CleanCardBorder,
+            glassBorderAccent = CleanAccentBorder,
+            gradientTop = CleanWhiteBackground,
+            gradientBottom = CleanWhiteBackground,
             safeGreen = EmeraldSafeLight,
             safeContainer = Color(0xFFD1FAE5),
             warnAmber = AmberWarnLight,
             warnContainer = Color(0xFFFEF3C7),
             dangerRose = RoseDangerLight,
-            dangerContainer = Color(0xFFFFE4E6),
-            mutedText = TextMutedLight,
+            dangerContainer = Color(0xFFFEE2E2),
+            mutedText = SlateMutedText,
             isDark = false
         )
     }

@@ -85,6 +85,8 @@ fun CasesScreen(
     onSetReminder: (RecoveryCaseEntity, Int) -> Unit,
     onLogAction: (Long, String, String) -> Unit,
     onExportPdf: (android.content.Context, RecoveryCaseEntity) -> Unit,
+    onExportCasesCsv: (android.content.Context) -> Unit,
+    onExportFullTxt: (android.content.Context) -> Unit,
     onDeleteCase: (RecoveryCaseEntity) -> Unit,
     onDraftAppeal: (String, IssueType) -> Unit,
     modifier: Modifier = Modifier
@@ -147,6 +149,36 @@ fun CasesScreen(
 
             if (cases.isNotEmpty()) {
                 item {
+                    val ctx = LocalContext.current
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onExportCasesCsv(ctx) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("cases_export_csv_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isArabic) "تصدير CSV" else "Export CSV")
+                        }
+                        OutlinedButton(
+                            onClick = { onExportFullTxt(ctx) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("cases_export_txt_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isArabic) "تقرير TXT" else "Full TXT")
+                        }
+                    }
+                }
+                item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             FilterChip(
@@ -193,7 +225,7 @@ fun CasesScreen(
                 .padding(end = 20.dp, bottom = 92.dp)
                 .testTag("cases_add_fab"),
             containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = Color(0xFF070918)
+            contentColor = MaterialTheme.colorScheme.onPrimary
         ) {
             Icon(Icons.Rounded.Add, contentDescription = strings.newCase)
         }
@@ -269,7 +301,7 @@ private fun CaseDetailView(
                     testTag = "case_export_pdf_button",
                     modifier = Modifier.weight(1f),
                     leadingIcon = {
-                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color(0xFF070918), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
                     }
                 )
                 OutlinedButton(
